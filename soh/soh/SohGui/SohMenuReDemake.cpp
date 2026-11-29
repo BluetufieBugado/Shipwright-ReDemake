@@ -904,7 +904,7 @@ void SohMenu::AddMenuReDemake() {
         .CVar(CVAR_ENHANCEMENT("RemakeLights"))
         .Options(CheckboxOptions().Tooltip(
             "Experimental: adds warm light around torches and other lights that are lit, using the depth buffer. "
-            "The light does not cast shadows. Works with the DirectX 11 renderer. Requires Remake Color Grading "
+            "Shadows are a separate option, see Shadows below. Works with the DirectX 11 renderer. Requires Remake Color Grading "
             "to be turned on. Keep MSAA off. Turn off Show Depth Buffer (test) to see it."));
 
     AddWidget(gfxPath, "Light Intensity", WIDGET_CVAR_SLIDER_INT)
@@ -921,6 +921,13 @@ void SohMenu::AddMenuReDemake() {
 
     AddWidget(gfxPath, "Shadows", WIDGET_SEPARATOR_TEXT);
 
+    AddWidget(gfxPath, "Remake Shadows (test)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeShadows"))
+        .Options(CheckboxOptions().Tooltip(
+            "Experimental: the light from torches and Navi is blocked by things in the way, like Link and the "
+            "scenery, so they cast shadows. Only what is visible on screen can cast a shadow. Requires Remake Point "
+            "Lights and Remake Color Grading to be turned on. DirectX 11 renderer. Keep MSAA off."));
+
     AddWidget(gfxPath, "Show Shadow Mask (test)", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("RemakeShadowDebug"))
         .Options(CheckboxOptions().Tooltip(
@@ -930,24 +937,39 @@ void SohMenu::AddMenuReDemake() {
 
     AddWidget(gfxPath, "Shadow Steps", WIDGET_CVAR_SLIDER_INT)
         .CVar(CVAR_ENHANCEMENT("RemakeShadowSteps"))
-        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0); })
+        .PreFunc([](WidgetInfo& info) {
+            info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadows"), 0) &&
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0);
+        })
         .Options(IntSliderOptions().Min(4).Max(32).DefaultValue(12).Format("%d").ShowButtons(true).Tooltip(
             "How many points are checked on the way from each pixel to the light. More steps find thinner objects "
             "but cost more performance."));
 
     AddWidget(gfxPath, "Shadow Bias", WIDGET_CVAR_SLIDER_INT)
         .CVar(CVAR_ENHANCEMENT("RemakeShadowBias"))
-        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0); })
+        .PreFunc([](WidgetInfo& info) {
+            info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadows"), 0) &&
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0);
+        })
         .Options(IntSliderOptions().Min(0).Max(50).DefaultValue(6).Format("%d").ShowButtons(true).Tooltip(
             "How far in front of a surface something must be (in game units) to count as blocking. Raise it if "
             "surfaces shadow themselves (red spots on flat walls and floors)."));
 
     AddWidget(gfxPath, "Shadow Thickness", WIDGET_CVAR_SLIDER_INT)
         .CVar(CVAR_ENHANCEMENT("RemakeShadowThickness"))
-        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0); })
+        .PreFunc([](WidgetInfo& info) {
+            info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadows"), 0) &&
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0);
+        })
         .Options(IntSliderOptions().Min(10).Max(300).DefaultValue(60).Format("%d").ShowButtons(true).Tooltip(
             "How deep an object can be (in game units) and still block the light. Low values leak light behind "
             "thick walls, high values make far away objects cast shadows by mistake."));
+
+    AddWidget(gfxPath, "Shadow Strength", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("RemakeShadowStrength"))
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadows"), 0); })
+        .Options(IntSliderOptions().Min(0).Max(100).DefaultValue(100).Format("%d%%").ShowButtons(true).Tooltip(
+            "How much of the light a shadow takes away. 100% is a fully dark shadow."));
 
     AddWidget(gfxPath, "Depth Test", WIDGET_SEPARATOR_TEXT);
 
