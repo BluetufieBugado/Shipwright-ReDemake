@@ -971,6 +971,27 @@ void SohMenu::AddMenuReDemake() {
         .Options(IntSliderOptions().Min(0).Max(100).DefaultValue(100).Format("%d%%").ShowButtons(true).Tooltip(
             "How much of the light a shadow takes away. 100% is a fully dark shadow."));
 
+    AddWidget(gfxPath, "Sun and Moon Shadows (test)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunShadows"))
+        .Options(CheckboxOptions().Tooltip(
+            "Developer test: shadows cast by the sun or the moon (the strongest directional light of the scene). For "
+            "now it only shows up in Show Shadow Mask (test): the mask then shows only this light, white where it "
+            "reaches and red where it is blocked. Requires Remake Point Lights and Remake Color Grading to be turned "
+            "on. DirectX 11 renderer. Keep MSAA off."));
+
+    AddWidget(gfxPath, "Flip Sun Direction (test)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunFlip"))
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0); })
+        .Options(CheckboxOptions().Tooltip(
+            "Turn this on if the shadows fall toward the sun instead of away from it."));
+
+    AddWidget(gfxPath, "Sun Shadow Reach", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunReach"))
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0); })
+        .Options(IntSliderOptions().Min(100).Max(2000).DefaultValue(400).Format("%d").ShowButtons(true).Tooltip(
+            "How far from each pixel (in game units) something can be and still cast a shadow toward the sun or "
+            "the moon. Higher values find taller objects but need more Shadow Steps."));
+
     AddWidget(gfxPath, "Depth Test", WIDGET_SEPARATOR_TEXT);
 
     AddWidget(gfxPath, "Show Depth Buffer (test)", WIDGET_CVAR_CHECKBOX)

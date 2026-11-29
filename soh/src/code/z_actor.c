@@ -3105,7 +3105,8 @@ static void ReDemake_LogLights(PlayState* play) {
 }
 
 // ReDemake: luzes de ponto (tochas, Navi) para o efeito de luz do pos-processamento (libultraship, interpreter.cpp).
-// Cada luz = 8 floats: x, y, z (espaco da camera), raio, r, g, b (0 a 1), sem uso.
+// Cada luz = 8 floats: x, y, z (espaco da camera), raio, r, g, b (0 a 1), tipo (0 = ponto, 1 = direcional;
+// na direcional x, y, z e a direcao ate a luz, normalizada, e o raio nao e usado).
 extern float gReDemakeLightData[8][8];
 extern int gReDemakeLightCount;
 
@@ -3114,8 +3115,10 @@ static void ReDemake_SubmitLights(PlayState* play) {
     MtxF viewF;
     Vec3f worldPos;
     Vec3f viewPos;
+    Vec3f viewOrigin;
     f32 viewW;
     s32 count = 0;
+    s32 sunOn = CVarGetInteger("gEnhancements.RemakeSunShadows", 0);
 
     if (!CVarGetInteger("gEnhancements.RemakeLights", 0)) {
         gReDemakeLightCount = 0;
@@ -3124,13 +3127,46 @@ static void ReDemake_SubmitLights(PlayState* play) {
 
     Matrix_MtxToMtxF(&play->view.viewing, &viewF);
 
+    // origem da camera, para tirar a translacao das direcoes (so a rotacao da matriz importa para uma direcao)
+    worldPos.x = 0.0f;
+    worldPos.y = 0.0f;
+    worldPos.z = 0.0f;
+    SkinMatrix_Vec3fMtxFMultXYZW(&viewF, &worldPos, &viewOrigin, &viewW);
+
     node = play->lightCtx.listHead;
     while ((node != NULL) && (count < 8)) {
         LightInfo* info = node->info;
 
-        // So luzes de ponto acesas (raio positivo e cor que nao seja preta)
-        if ((info != NULL) && (info->type != LIGHT_DIRECTIONAL) && (info->params.point.radius > 0) &&
-            ((info->params.point.color[0] | info->params.point.color[1] | info->params.point.color[2]) != 0)) {
+        if ((info != NULL) && (info->type == LIGHT_DIRECTIONAL)) {
+            // Luz direcional (Sol, Lua ou luz fixa da cena): so e enviada com o teste de sombra do Sol ligado.
+            // Marcada com 1.0 na posicao [7]; x, y, z = direcao normalizada em espaco da camera.
+            if (sunOn && ((info->params.dir.color[0] | info->params.dir.color[1] | info->params.dir.color[2]) != 0)) {
+                f32 len;
+
+                worldPos.x = info->params.dir.x / 127.0f;
+                worldPos.y = info->params.dir.y / 127.0f;
+                worldPos.z = info->params.dir.z / 127.0f;
+                SkinMatrix_Vec3fMtxFMultXYZW(&viewF, &worldPos, &viewPos, &viewW);
+                viewPos.x -= viewOrigin.x;
+                viewPos.y -= viewOrigin.y;
+                viewPos.z -= viewOrigin.z;
+                len = sqrtf((viewPos.x * viewPos.x) + (viewPos.y * viewPos.y) + (viewPos.z * viewPos.z));
+
+                if (len > 0.0001f) {
+                    gReDemakeLightData[count][0] = viewPos.x / len;
+                    gReDemakeLightData[count][1] = viewPos.y / len;
+                    gReDemakeLightData[count][2] = viewPos.z / len;
+                    gReDemakeLightData[count][3] = 0.0f;
+                    gReDemakeLightData[count][4] = info->params.dir.color[0] / 255.0f;
+                    gReDemakeLightData[count][5] = info->params.dir.color[1] / 255.0f;
+                    gReDemakeLightData[count][6] = info->params.dir.color[2] / 255.0f;
+                    gReDemakeLightData[count][7] = 1.0f;
+                    count++;
+                }
+            }
+        } else if ((info != NULL) && (info->params.point.radius > 0) &&
+                   ((info->params.point.color[0] | info->params.point.color[1] | info->params.point.color[2]) != 0)) {
+            // So luzes de ponto acesas (raio positivo e cor que nao seja preta)
             worldPos.x = info->params.point.x;
             worldPos.y = info->params.point.y;
             worldPos.z = info->params.point.z;
