@@ -939,7 +939,8 @@ void SohMenu::AddMenuReDemake() {
         .CVar(CVAR_ENHANCEMENT("RemakeShadowSteps"))
         .PreFunc([](WidgetInfo& info) {
             info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadows"), 0) &&
-                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0);
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0) &&
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0);
         })
         .Options(IntSliderOptions().Min(4).Max(32).DefaultValue(12).Format("%d").ShowButtons(true).Tooltip(
             "How many points are checked on the way from each pixel to the light. More steps find thinner objects "
@@ -949,7 +950,8 @@ void SohMenu::AddMenuReDemake() {
         .CVar(CVAR_ENHANCEMENT("RemakeShadowBias"))
         .PreFunc([](WidgetInfo& info) {
             info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadows"), 0) &&
-                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0);
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0) &&
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0);
         })
         .Options(IntSliderOptions().Min(0).Max(50).DefaultValue(6).Format("%d").ShowButtons(true).Tooltip(
             "How far in front of a surface something must be (in game units) to count as blocking. Raise it if "
@@ -959,7 +961,8 @@ void SohMenu::AddMenuReDemake() {
         .CVar(CVAR_ENHANCEMENT("RemakeShadowThickness"))
         .PreFunc([](WidgetInfo& info) {
             info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadows"), 0) &&
-                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0);
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeShadowDebug"), 0) &&
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0);
         })
         .Options(IntSliderOptions().Min(10).Max(300).DefaultValue(60).Format("%d").ShowButtons(true).Tooltip(
             "How deep an object can be (in game units) and still block the light. Low values leak light behind "
@@ -974,10 +977,10 @@ void SohMenu::AddMenuReDemake() {
     AddWidget(gfxPath, "Sun and Moon Shadows (test)", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("RemakeSunShadows"))
         .Options(CheckboxOptions().Tooltip(
-            "Developer test: shadows cast by the sun or the moon (the strongest directional light of the scene). For "
-            "now it only shows up in Show Shadow Mask (test): the mask then shows only this light, white where it "
-            "reaches and red where it is blocked. Requires Remake Point Lights and Remake Color Grading to be turned "
-            "on. DirectX 11 renderer. Keep MSAA off."));
+            "Experimental: shadows cast by the sun or the moon (the strongest directional light of the scene) fall on "
+            "the scenery. Only what is visible on screen can cast a shadow. With Show Shadow Mask (test) on, the mask "
+            "shows only this light instead, white where it reaches and red where it is blocked. Requires Remake Point "
+            "Lights and Remake Color Grading to be turned on. DirectX 11 renderer. Keep MSAA off."));
 
     AddWidget(gfxPath, "Flip Sun Direction (test)", WIDGET_CVAR_CHECKBOX)
         .CVar(CVAR_ENHANCEMENT("RemakeSunFlip"))
@@ -991,6 +994,27 @@ void SohMenu::AddMenuReDemake() {
         .Options(IntSliderOptions().Min(100).Max(2000).DefaultValue(400).Format("%d").ShowButtons(true).Tooltip(
             "How far from each pixel (in game units) something can be and still cast a shadow toward the sun or "
             "the moon. Higher values find taller objects but need more Shadow Steps."));
+
+    AddWidget(gfxPath, "Sun Shadow Strength", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunStrength"))
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0); })
+        .Options(IntSliderOptions().Min(0).Max(100).DefaultValue(70).Format("%d%%").ShowButtons(true).Tooltip(
+            "How dark the sun and moon shadows are. The shadow colour is a cool tone that follows the colour of "
+            "the light."));
+
+    AddWidget(gfxPath, "Sun Shadow Softness", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunSoft"))
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0); })
+        .Options(IntSliderOptions().Min(0).Max(3).DefaultValue(1).Format("%d").ShowButtons(true).Tooltip(
+            "Smooths the dotted look of the shadow edge by checking each pixel more than once. Each step costs "
+            "performance."));
+
+    AddWidget(gfxPath, "Sun Shadow Distance", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunFade"))
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0); })
+        .Options(IntSliderOptions().Min(500).Max(8000).DefaultValue(2500).Format("%d").ShowButtons(true).Tooltip(
+            "How far from the camera (in game units) the sun and moon shadows fade out. Far scenery like mountains "
+            "has a noisy depth and can get dark spots, so lower this if you see them."));
 
     AddWidget(gfxPath, "Depth Test", WIDGET_SEPARATOR_TEXT);
 
