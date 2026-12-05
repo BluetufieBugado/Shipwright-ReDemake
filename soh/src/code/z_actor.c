@@ -3110,6 +3110,80 @@ static void ReDemake_LogLights(PlayState* play) {
 extern float gReDemakeLightData[8][8];
 extern int gReDemakeLightCount;
 
+#ifdef _WIN32
+// ReDemake: malha de colisao estatica da cena (espaco do mundo, 9 floats por triangulo), enviada ao render
+// (libultraship, gfx_direct3d11_postfx.inc) quando a cena muda. Base do mapa de sombra do Sol. So no Windows (DirectX 11).
+extern void gReDemakeSetColMesh(const float* xyz, int triCount);
+
+static void ReDemake_SubmitCollision(PlayState* play) {
+    static CollisionHeader* sLastHeader = NULL;
+    static s32 sLastScene = -1;
+    static float* sBuf = NULL;
+    static s32 sBufCap = 0;
+    CollisionHeader* hdr = play->colCtx.colHeader;
+    s32 i;
+    s32 tris = 0;
+    s32 skipped = 0;
+
+    if (!CVarGetInteger("gEnhancements.RemakeSunShadows", 0)) {
+        // com o teste desligado, esquece o que foi enviado: ao ligar de novo na mesma cena a malha e reenviada
+        sLastHeader = NULL;
+        return;
+    }
+
+    if ((hdr == sLastHeader) && (play->sceneNum == sLastScene)) {
+        return;
+    }
+    sLastHeader = hdr;
+    sLastScene = play->sceneNum;
+
+    if ((hdr == NULL) || (hdr->vtxList == NULL) || (hdr->polyList == NULL) || (hdr->numPolygons == 0)) {
+        gReDemakeSetColMesh(NULL, 0);
+        LUSLOG_INFO("ReDemake collision: scene 0x%x has no static collision mesh", (int)play->sceneNum);
+        return;
+    }
+
+    if (sBufCap < (s32)hdr->numPolygons) {
+        float* newBuf = (float*)realloc(sBuf, (size_t)hdr->numPolygons * 9 * sizeof(float));
+
+        if (newBuf == NULL) {
+            return;
+        }
+        sBuf = newBuf;
+        sBufCap = hdr->numPolygons;
+    }
+
+    for (i = 0; i < hdr->numPolygons; i++) {
+        CollisionPoly* poly = &hdr->polyList[i];
+        s32 a = COLPOLY_VTX_INDEX(poly->vtxData[0]);
+        s32 b = COLPOLY_VTX_INDEX(poly->vtxData[1]);
+        s32 c = COLPOLY_VTX_INDEX(poly->vtxData[2]);
+        float* out;
+
+        if ((a >= hdr->numVertices) || (b >= hdr->numVertices) || (c >= hdr->numVertices)) {
+            skipped++;
+            continue;
+        }
+
+        out = &sBuf[tris * 9];
+        out[0] = hdr->vtxList[a].x;
+        out[1] = hdr->vtxList[a].y;
+        out[2] = hdr->vtxList[a].z;
+        out[3] = hdr->vtxList[b].x;
+        out[4] = hdr->vtxList[b].y;
+        out[5] = hdr->vtxList[b].z;
+        out[6] = hdr->vtxList[c].x;
+        out[7] = hdr->vtxList[c].y;
+        out[8] = hdr->vtxList[c].z;
+        tris++;
+    }
+
+    gReDemakeSetColMesh(sBuf, tris);
+    LUSLOG_INFO("ReDemake collision: scene 0x%x, %d vertices, %d polygons, %d triangles sent (%d skipped)",
+                (int)play->sceneNum, (int)hdr->numVertices, (int)hdr->numPolygons, (int)tris, (int)skipped);
+}
+#endif
+
 static void ReDemake_SubmitLights(PlayState* play) {
     LightNode* node;
     MtxF viewF;
@@ -3198,6 +3272,9 @@ void Actor_DrawAll(PlayState* play, ActorContext* actorCtx) {
 
     ReDemake_LogLights(play);
     ReDemake_SubmitLights(play);
+#ifdef _WIN32
+    ReDemake_SubmitCollision(play);
+#endif
 
     invisibleActorCounter = 0;
 
