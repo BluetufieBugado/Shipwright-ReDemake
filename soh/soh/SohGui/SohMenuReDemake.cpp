@@ -1016,6 +1016,25 @@ void SohMenu::AddMenuReDemake() {
             "How far from the camera (in game units) the sun and moon shadows fade out. Far scenery like mountains "
             "has a noisy depth and can get dark spots, so lower this if you see them."));
 
+    AddWidget(gfxPath, "Sun Shadow Map (test)", WIDGET_CVAR_CHECKBOX)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunMap"))
+        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0); })
+        .Options(CheckboxOptions().Tooltip(
+            "Experimental: draws the scenery's shadows from a depth map seen from the sun, so they stay the same when \n"
+            "the camera turns. Covers terrain, walls and buildings around the player; trees, characters and Link are \n"
+            "not in the map yet. Needs Sun and Moon Shadows (test). With Show Shadow Mask (test) on, the mask shows the \n"
+            "map: white lit, red blocked, blue too far from the camera, green outside the area the map covers."));
+
+    AddWidget(gfxPath, "Sun Map Bias", WIDGET_CVAR_SLIDER_INT)
+        .CVar(CVAR_ENHANCEMENT("RemakeSunMapBias"))
+        .PreFunc([](WidgetInfo& info) {
+            info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0) ||
+                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunMap"), 0);
+        })
+        .Options(IntSliderOptions().Min(0).Max(60).DefaultValue(12).Format("%d").ShowButtons(true).Tooltip(
+            "How far (in game units) a surface must be behind the map before it counts as shadowed. Raise it if \n"
+            "flat ground or walls shadow themselves (red spots or stripes), lower it if shadows detach from objects."));
+
     AddWidget(gfxPath, "Depth Test", WIDGET_SEPARATOR_TEXT);
 
     AddWidget(gfxPath, "Show Depth Buffer (test)", WIDGET_CVAR_CHECKBOX)

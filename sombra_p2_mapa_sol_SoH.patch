@@ -1,0 +1,146 @@
+diff --git a/soh/soh/SohGui/SohMenuReDemake.cpp b/soh/soh/SohGui/SohMenuReDemake.cpp
+index 78e0613..be69b72 100644
+--- a/soh/soh/SohGui/SohMenuReDemake.cpp
++++ b/soh/soh/SohGui/SohMenuReDemake.cpp
+@@ -1016,6 +1016,25 @@ void SohMenu::AddMenuReDemake() {
+             "How far from the camera (in game units) the sun and moon shadows fade out. Far scenery like mountains "
+             "has a noisy depth and can get dark spots, so lower this if you see them."));
+ 
++    AddWidget(gfxPath, "Sun Shadow Map (test)", WIDGET_CVAR_CHECKBOX)
++        .CVar(CVAR_ENHANCEMENT("RemakeSunMap"))
++        .PreFunc([](WidgetInfo& info) { info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0); })
++        .Options(CheckboxOptions().Tooltip(
++            "Experimental: draws the scenery's shadows from a depth map seen from the sun, so they stay the same when \n"
++            "the camera turns. Covers terrain, walls and buildings around the player; trees, characters and Link are \n"
++            "not in the map yet. Needs Sun and Moon Shadows (test). With Show Shadow Mask (test) on, the mask shows the \n"
++            "map: white lit, red blocked, blue too far from the camera, green outside the area the map covers."));
++
++    AddWidget(gfxPath, "Sun Map Bias", WIDGET_CVAR_SLIDER_INT)
++        .CVar(CVAR_ENHANCEMENT("RemakeSunMapBias"))
++        .PreFunc([](WidgetInfo& info) {
++            info.isHidden = !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunShadows"), 0) ||
++                            !CVarGetInteger(CVAR_ENHANCEMENT("RemakeSunMap"), 0);
++        })
++        .Options(IntSliderOptions().Min(0).Max(60).DefaultValue(12).Format("%d").ShowButtons(true).Tooltip(
++            "How far (in game units) a surface must be behind the map before it counts as shadowed. Raise it if \n"
++            "flat ground or walls shadow themselves (red spots or stripes), lower it if shadows detach from objects."));
++
+     AddWidget(gfxPath, "Depth Test", WIDGET_SEPARATOR_TEXT);
+ 
+     AddWidget(gfxPath, "Show Depth Buffer (test)", WIDGET_CVAR_CHECKBOX)
+diff --git a/soh/src/code/z_actor.c b/soh/src/code/z_actor.c
+index 5997943..59b0eb7 100644
+--- a/soh/src/code/z_actor.c
++++ b/soh/src/code/z_actor.c
+@@ -3110,6 +3110,11 @@ static void ReDemake_LogLights(PlayState* play) {
+ extern float gReDemakeLightData[8][8];
+ extern int gReDemakeLightCount;
+ 
++// Direcao do Sol ou da Lua no mundo (normalizada, ate a luz) da luz direcional mais forte do quadro; usada pelo mapa de
++// sombra do Sol (so no Windows, DirectX 11).
++static f32 sReDemakeSunWorld[3];
++static s32 sReDemakeSunValid = 0;
++
+ #ifdef _WIN32
+ // ReDemake: malha de colisao estatica da cena (espaco do mundo, 9 floats por triangulo), enviada ao render
+ // (libultraship, gfx_direct3d11_postfx.inc) quando a cena muda. Base do mapa de sombra do Sol. So no Windows (DirectX 11).
+@@ -3182,6 +3187,59 @@ static void ReDemake_SubmitCollision(PlayState* play) {
+     LUSLOG_INFO("ReDemake collision: scene 0x%x, %d vertices, %d polygons, %d triangles sent (%d skipped)",
+                 (int)play->sceneNum, (int)hdr->numVertices, (int)hdr->numPolygons, (int)tris, (int)skipped);
+ }
++
++// ReDemake: dados do quadro para o mapa de sombra do Sol: direcao do Sol no mundo, matriz que leva o espaco da camera ao
++// mundo (4 linhas de xyz) e o ponto em que o mapa e centrado (o Link). Sem o teste do mapa ligado, avisa o render.
++extern void gReDemakeSetSunFrame(const float* sunDirWorld, const float* camToWorld, const float* focus);
++
++static void ReDemake_SubmitSunFrame(PlayState* play) {
++    MtxF viewF;
++    MtxF invF;
++    Vec3f src;
++    Vec3f origin;
++    Vec3f axis;
++    Player* player;
++    f32 w;
++    float camToWorld[12];
++    float focus[3];
++    s32 i;
++
++    if (!sReDemakeSunValid || !CVarGetInteger("gEnhancements.RemakeSunMap", 0)) {
++        gReDemakeSetSunFrame(NULL, NULL, NULL);
++        return;
++    }
++
++    Matrix_MtxToMtxF(&play->view.viewing, &viewF);
++    if (SkinMatrix_Invert(&viewF, &invF) == 2) {
++        gReDemakeSetSunFrame(NULL, NULL, NULL);
++        return;
++    }
++
++    // Onde a origem e cada eixo do espaco da camera param no mundo: a ultima linha e a origem, as outras sao os eixos
++    src.x = 0.0f;
++    src.y = 0.0f;
++    src.z = 0.0f;
++    SkinMatrix_Vec3fMtxFMultXYZW(&invF, &src, &origin, &w);
++    camToWorld[9] = origin.x;
++    camToWorld[10] = origin.y;
++    camToWorld[11] = origin.z;
++    for (i = 0; i < 3; i++) {
++        src.x = (i == 0) ? 1.0f : 0.0f;
++        src.y = (i == 1) ? 1.0f : 0.0f;
++        src.z = (i == 2) ? 1.0f : 0.0f;
++        SkinMatrix_Vec3fMtxFMultXYZW(&invF, &src, &axis, &w);
++        camToWorld[(i * 3) + 0] = axis.x - origin.x;
++        camToWorld[(i * 3) + 1] = axis.y - origin.y;
++        camToWorld[(i * 3) + 2] = axis.z - origin.z;
++    }
++
++    player = GET_PLAYER(play);
++    focus[0] = player->actor.world.pos.x;
++    focus[1] = player->actor.world.pos.y;
++    focus[2] = player->actor.world.pos.z;
++
++    gReDemakeSetSunFrame(sReDemakeSunWorld, camToWorld, focus);
++}
+ #endif
+ 
+ static void ReDemake_SubmitLights(PlayState* play) {
+@@ -3193,6 +3251,9 @@ static void ReDemake_SubmitLights(PlayState* play) {
+     f32 viewW;
+     s32 count = 0;
+     s32 sunOn = CVarGetInteger("gEnhancements.RemakeSunShadows", 0);
++    f32 sunBest = 0.0f;
++
++    sReDemakeSunValid = 0;
+ 
+     if (!CVarGetInteger("gEnhancements.RemakeLights", 0)) {
+         gReDemakeLightCount = 0;
+@@ -3235,6 +3296,21 @@ static void ReDemake_SubmitLights(PlayState* play) {
+                     gReDemakeLightData[count][5] = info->params.dir.color[1] / 255.0f;
+                     gReDemakeLightData[count][6] = info->params.dir.color[2] / 255.0f;
+                     gReDemakeLightData[count][7] = 1.0f;
++
++                    {
++                        // guarda a direcao no mundo da luz direcional mais forte (mesmo criterio do render: soma das cores)
++                        f32 bright = (f32)(info->params.dir.color[0] + info->params.dir.color[1] + info->params.dir.color[2]);
++                        f32 wlen = sqrtf((worldPos.x * worldPos.x) + (worldPos.y * worldPos.y) + (worldPos.z * worldPos.z));
++
++                        if ((bright > sunBest) && (wlen > 0.0001f)) {
++                            sunBest = bright;
++                            sReDemakeSunWorld[0] = worldPos.x / wlen;
++                            sReDemakeSunWorld[1] = worldPos.y / wlen;
++                            sReDemakeSunWorld[2] = worldPos.z / wlen;
++                            sReDemakeSunValid = 1;
++                        }
++                    }
++
+                     count++;
+                 }
+             }
+@@ -3274,6 +3350,7 @@ void Actor_DrawAll(PlayState* play, ActorContext* actorCtx) {
+     ReDemake_SubmitLights(play);
+ #ifdef _WIN32
+     ReDemake_SubmitCollision(play);
++    ReDemake_SubmitSunFrame(play);
+ #endif
+ 
+     invisibleActorCounter = 0;
